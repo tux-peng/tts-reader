@@ -54,6 +54,21 @@ ENGINE_PRESETS = {
     "Kokoro": {"port": 7860, "voices": ["af_heart", "af_bella", "af_sarah", "am_adam", "am_michael", "bf_emma", "bm_george"], "default": "af_heart"},
     "Qwen3": {"port": 7861, "voices": ["Ryan", "Vivian", "Serena", "Aiden", "Dylan", "Eric", "Ono_Anna", "Sohee"], "default": "Ryan"},
 }
+ENGINE_PRESETS.update({
+    "Experimental – VoxCPM2": {"port": 8080, "voices": [""], "default": "", "model": "voxcpm2"},
+    "Experimental – NeuTTS 2E": {"port": 8080, "voices": ["emily","dave","greta","jo","juliette","mateo","paul","sophie","steven"], "default": "emily", "model": "neutts"},
+    "Experimental – Kokoro 82M": {"port": 8080, "voices": ["af_heart","af_bella","af_sarah","am_adam","am_michael","bf_emma","bm_george"], "default": "af_heart", "model": "kokoro"},
+    "Experimental – MagpieTTS Multilingual 357M": {"port": 8080, "voices": ["Sofia"], "default": "Sofia", "model": "magpie"},
+    "Experimental – Supertonic 3": {"port": 8080, "voices": ["F1","F2","F3","F4","M1","M2","M3","M4"], "default": "F1", "model": "supertonic"},
+    "Experimental – Qwen3-TTS 1.7B CustomVoice": {"port": 8080, "voices": ["Ryan","Vivian","Serena","Aiden","Dylan","Eric","Ono_Anna","Sohee"], "default": "Ryan", "model": "qwen3-1.7b"},
+    "Experimental – Audio8 TTS Realistic 0.6B": {"port": 8080, "voices": [""], "default": "", "model": "audio8"},
+    "Experimental – Chatterbox Turbo": {"port": 8080, "voices": [""], "default": "", "model": "chatterbox-turbo"},
+    "Experimental – Qwen3-TTS 0.6B CustomVoice": {"port": 8080, "voices": ["Ryan","Vivian","Serena","Aiden","Dylan","Eric","Ono_Anna","Sohee"], "default": "Ryan", "model": "qwen3-0.6b"},
+})
+ENGINE_LABELS = {name: ("Legacy – " + name if "model" not in info else name)
+                 for name, info in ENGINE_PRESETS.items()}
+LABEL_ENGINES = {label: name for name, label in ENGINE_LABELS.items()}
+
 CONFIG_FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "tts-reader", "settings.json")
 
 def default_settings():
@@ -377,12 +392,17 @@ def split_sentences(text: str, max_chars: int = 220) -> list[str]:
 # ══════════════════════════════════════════════════════════════════════════════
 # Native TTS fetch
 # ══════════════════════════════════════════════════════════════════════════════
-def fetch_tts_native(text: str, server: str, voice: str | None = None) -> bytes:
-    url = f"{server}/v1/tts"
-    payload = {"text": text}
+def endpoint_url(server, model=None):
+    path = "/v1/audio/speech" if model else "/v1/tts"
+    return server.rstrip("/") + path
+
+
+def fetch_tts_native(text: str, server: str, voice: str | None = None, model=None) -> bytes:
+    url = endpoint_url(server, model)
+    payload = {"model": model, "input": text} if model else {"text": text}
     if voice:
         payload["voice"] = voice
-    resp = requests.post(url, json=payload, timeout=60)
+    resp = requests.post(url, json=payload, timeout=300 if model else 60)
     resp.raise_for_status()
     return resp.content
 
@@ -626,7 +646,7 @@ def do_stop():
         sys.exit(1)
 
 
-def do_speak(text: str, server: str, voice: str, wait: bool):
+def do_speak(text: str, server: str, voice: str, wait: bool, model=None):
     text = sanitize_text_for_tts(text)
     if not text:
         print("Nothing left to speak after removing unsupported characters.",
@@ -653,7 +673,7 @@ def do_speak(text: str, server: str, voice: str, wait: bool):
         all_done.set()
 
     def fetch(sentence):
-        return fetch_tts_native(sentence, server, voice=voice)
+        return fetch_tts_native(sentence, server, voice=voice, model=model)
 
     chunked = ChunkedPlayer(
         player, fetch, sentences,
@@ -700,7 +720,7 @@ def gui_main(settings):
         def __init__(self):
             super().__init__()
             self.title("TTS Reader")
-            self.geometry("760x540")
+            self.geometry("1050x540")
             self._settings = settings
             self._switching = False
             self.configure(bg=BG)
@@ -736,9 +756,9 @@ def gui_main(settings):
             settings.grid(row=1, column=0, sticky="ew")
 
             tk.Label(settings, text="Engine:", fg=FG_DIM, bg=BG3, font=FONT_MONO).grid(row=0, column=0, padx=5, pady=5)
-            self._engine_var = tk.StringVar(value=self._settings["engine"])
+            self._engine_var = tk.StringVar(value=ENGINE_LABELS[self._settings["engine"]])
             engine_box = ttk.Combobox(settings, textvariable=self._engine_var, state="readonly",
-                                      values=list(ENGINE_PRESETS), width=13)
+                                      values=list(LABEL_ENGINES), width=46)
             engine_box.grid(row=0, column=1, padx=5, pady=5, sticky="w")
             engine_box.bind("<<ComboboxSelected>>", self._on_engine_changed)
             tk.Label(settings, text="Host:", fg=FG_DIM, bg=BG3, font=FONT_MONO).grid(row=0, column=2, padx=5)
@@ -752,7 +772,7 @@ def gui_main(settings):
             tk.Label(settings, text="Voice (editable):", fg=FG_DIM, bg=BG3, font=FONT_MONO).grid(row=1, column=0, columnspan=2, padx=5, pady=5, sticky="w")
             self._voice_var = tk.StringVar(value=self._settings["voice"])
             self._voice_box = ttk.Combobox(settings, textvariable=self._voice_var,
-                              width=20, state="normal", values=ENGINE_PRESETS[self._engine_var.get()]["voices"])
+                              width=20, state="normal", values=ENGINE_PRESETS[LABEL_ENGINES[self._engine_var.get()]]["voices"])
             self._voice_box.grid(row=1, column=2, columnspan=2, padx=5, pady=5, sticky="w")
             tk.Button(settings, text="SAVE SETTINGS", command=self._save_gui_settings,
                       bg=ACCENT, fg="#fff", relief="flat", padx=10).grid(row=1, column=4, columnspan=2, padx=5, sticky="e")
@@ -825,7 +845,7 @@ def gui_main(settings):
                 self._settings["host"] = self._host_var.get()
                 self._settings["port"] = self._port_var.get()
                 self._settings["voice"] = self._voice_var.get()
-                self._settings["profiles"][self._engine_var.get()] = {
+                self._settings["profiles"][LABEL_ENGINES[self._engine_var.get()]] = {
                     "port": self._port_var.get(), "voice": self._voice_var.get()}
                 self._schedule_save()
 
@@ -842,7 +862,7 @@ def gui_main(settings):
                 self._set_status(f"Could not save settings: {exc}", RED)
 
         def _on_engine_changed(self, _event=None):
-            name = self._engine_var.get()
+            name = LABEL_ENGINES[self._engine_var.get()]
             self._switching = True
             self._settings["engine"] = name
             profile = self._settings["profiles"][name]
@@ -882,7 +902,7 @@ def gui_main(settings):
                 return
             voice = self._voice_var.get().strip()
             self._save_gui_settings()
-            threading.Thread(target=self._fetch_and_play, args=(text, server, voice),
+            threading.Thread(target=self._fetch_and_play, args=(text, server, voice, ENGINE_PRESETS[self._settings["engine"]].get("model")),
                               daemon=True).start()
 
         def _on_pause(self):
@@ -935,7 +955,7 @@ def gui_main(settings):
             self.destroy()
 
         # ── synthesis ────────────────────────────────────────────────────
-        def _fetch_and_play(self, text: str, server: str, voice: str):
+        def _fetch_and_play(self, text: str, server: str, voice: str, model=None):
             self.after(0, self._set_state_loading)
 
             text = sanitize_text_for_tts(text)
@@ -957,7 +977,7 @@ def gui_main(settings):
                 f"Synthesising… ({n} chunk{'s' if n != 1 else ''}, voice {voice})"))
 
             def fetch(sentence):
-                return fetch_tts_native(sentence, server, voice=voice)
+                return fetch_tts_native(sentence, server, voice=voice, model=model)
 
             def on_first(size_kb):
                 self.after(0, lambda: self._set_state_playing(size_kb, n))
@@ -1049,7 +1069,7 @@ examples:
                         help="Pause (or resume) the currently playing audio")
     parser.add_argument("--stop", action="store_true",
                         help="Stop the currently playing audio")
-    parser.add_argument("--engine", choices=list(ENGINE_PRESETS), help="Engine preset (uses its saved voice/port)")
+    parser.add_argument("--engine", choices=list(ENGINE_PRESETS) + [m["model"] for m in ENGINE_PRESETS.values() if "model" in m], help="Engine preset (uses its saved voice/port)")
     parser.add_argument("--server", "--url", metavar="URL", help="Override full TTS server URL (including optional port)")
     parser.add_argument("--host", metavar="HOST", help="Override saved server hostname")
     parser.add_argument("--port", type=int, metavar="PORT", help="Override saved server port")
@@ -1061,6 +1081,8 @@ examples:
 
     settings = load_settings()
     engine = args.engine or settings["engine"]
+    engine = next((name for name, info in ENGINE_PRESETS.items() if info.get("model") == engine), engine)
+    model = ENGINE_PRESETS[engine].get("model")
     profile = settings["profiles"][engine]
     host = args.host if args.host is not None else settings["host"]
     port = args.port if args.port is not None else (profile["port"] if args.engine else settings["port"])
@@ -1069,7 +1091,9 @@ examples:
         if args.server:
             raw = args.server.strip().rstrip("/")
             parsed = urlsplit(raw if "://" in raw else "http://" + raw)
-            server = build_server(f"{parsed.scheme}://{parsed.hostname}", args.port or parsed.port or port)
+            host = f"{parsed.scheme}://{parsed.hostname}"
+            port = args.port or parsed.port or port
+            server = build_server(host, port)
         else:
             server = build_server(host, port)
     except (ValueError, TypeError) as exc:
@@ -1091,7 +1115,7 @@ examples:
 
     if args.text:
         text = args.text
-        print(f"[text] {len(text)} chars → {server}/v1/tts")
+        print(f"[text] {len(text)} chars → {endpoint_url(server, model)}")
     elif args.copyq_clipboard:
         try:
             text = get_copyq_clipboard_text().strip()
@@ -1101,7 +1125,7 @@ examples:
         if not text:
             print("copyq clipboard is empty.", file=sys.stderr)
             sys.exit(1)
-        print(f"[copyq-clipboard] {len(text)} chars → {server}/v1/tts")
+        print(f"[copyq-clipboard] {len(text)} chars → {endpoint_url(server, model)}")
     else:
         # Default action (also triggered by explicit --copyq-selection):
         # read the primary selection via copyq.
@@ -1113,9 +1137,9 @@ examples:
         if not text:
             print("copyq selection is empty.", file=sys.stderr)
             sys.exit(1)
-        print(f"[copyq-selection] {len(text)} chars → {server}/v1/tts")
+        print(f"[copyq-selection] {len(text)} chars → {endpoint_url(server, model)}")
 
-    do_speak(text, server, voice, args.wait)
+    do_speak(text, server, voice, args.wait, model=model)
 
 
 if __name__ == "__main__":
