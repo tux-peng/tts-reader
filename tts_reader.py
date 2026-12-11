@@ -417,7 +417,8 @@ class ChunkedPlayer:
                  on_all_done=None, on_error=None):
         self._player = player
         self._fetch = fetch_fn
-        self._sentences = sentences        self._on_first = on_first_chunk
+        self._sentences = sentences
+        self._on_first = on_first_chunk
         self._on_done = on_all_done
         self._on_error = on_error
         self._queue: _queue.Queue = _queue.Queue(maxsize=2)
