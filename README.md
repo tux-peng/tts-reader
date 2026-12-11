@@ -12,7 +12,7 @@ sudo pacman -S python python-requests tk mpv copyq
 
 Alternatively install Python dependencies in a virtual environment with `pip install -r requirements.txt`. pygame is an optional audio fallback.
 
-## Supported server setups
+## Legacy server setups
 
 The application was designed to work with these server installations:
 
@@ -24,7 +24,32 @@ The application was designed to work with these server installations:
 
 These are editable presets, not required ports or hosts. The GUI allows changing the endpoint URL, port, and voice; the CLI accepts `--url` and `--voice`. Each server must accept a POST with JSON such as `{"text":"Hello","voice":"F1"}` and return uncompressed PCM WAV audio. The voice field is omitted when empty. Other compatible HTTP TTS implementations may work.
 
-The reader uses the fixed `/v1/tts` path; configure the host and port separately in the GUI. Voice availability depends on the server.
+Legacy presets use `/v1/tts`; configure the host and port separately in the GUI. Voice availability depends on the server.
+
+## Experimental audio.cpp server presets
+
+These presets are based on the [audio.cpp branch of TTS-ebook-studio](https://github.com/tux-peng/TTS-ebook-studio/tree/audio.cpp). Run its compatible audio.cpp server separately, using the model IDs below. All default to `http://127.0.0.1:8080/v1/audio/speech`.
+
+| Model | CLI engine ID | Default voice |
+|---|---|---|
+| VoxCPM2 | `voxcpm2` | Server default |
+| NeuTTS 2E | `neutts` | emily |
+| Kokoro 82M | `kokoro` | af_heart |
+| MagpieTTS Multilingual 357M | `magpie` | Sofia |
+| Supertonic 3 | `supertonic` | F1 |
+| Qwen3-TTS 1.7B CustomVoice | `qwen3-1.7b` | Ryan |
+| Audio8 TTS Realistic 0.6B | `audio8` | Server default |
+| Chatterbox Turbo | `chatterbox-turbo` | Server default |
+| Qwen3-TTS 0.6B CustomVoice | `qwen3-0.6b` | Ryan |
+
+Experimental requests use JSON `{"model":"qwen3-0.6b","input":"Hello","voice":"Ryan"}`; an empty voice is omitted. Model IDs must match the server configuration. See the linked branch for its server configuration generator. Existing capitalized CLI engine names (`Kokoro`, `Supertonic`, `Qwen3`) still select legacy servers; lowercase model IDs select experimental presets.
+
+```sh
+python3 tts_reader.py --engine qwen3-0.6b --voice Ryan --text "Hello"
+python3 tts_reader.py --engine kokoro --port 8080
+```
+
+The selected experimental preset, voice, host and port are saved by the GUI and reused by no-argument CLI launches. Experimental requests allow up to 300 seconds for synthesis, including model loading.
 
 ## Usage
 
