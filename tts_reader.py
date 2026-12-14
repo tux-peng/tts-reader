@@ -403,7 +403,12 @@ def fetch_tts_native(text: str, server: str, voice: str | None = None, model=Non
     if voice:
         payload["voice"] = voice
     resp = requests.post(url, json=payload, timeout=300 if model else 60)
-    resp.raise_for_status()
+    if not resp.ok:
+        detail = resp.text.strip()[:2000] or resp.reason
+        raise RuntimeError(
+            f"HTTP {resp.status_code} from {url} "
+            f"(model={model or 'legacy'}, voice={voice or 'server default'}): {detail}"
+        )
     return resp.content
 
 
